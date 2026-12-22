@@ -3,6 +3,8 @@ package de.dasshorty.recordbook.book.week;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
 import org.jsoup.safety.Safelist;
 
 import java.util.ArrayList;
@@ -31,49 +33,93 @@ public final class WeekNotes {
         return Jsoup.clean(text, "", ALLOWED, settings);
     }
 
-    /** One entry per line for the PDF export: lists become "- item" / "1. item", other formatting is dropped. */
-    public static List<String> toPlainLines(String text) {
-        List<String> lines = new ArrayList<>();
+    /** A formatted piece of text. A run with the text "\n" is a line break. */
+    public record Run(String text, boolean bold, boolean italic, boolean underline, boolean strike) {
+    }
+
+    /** A paragraph or list item. The marker is "" (paragraph), "-" (bullet) or "1." (numbered). */
+    public record Block(int level, String marker, List<Run> runs) {
+    }
+
+    /** Structure for the PDF export; plain-text notes become one paragraph per line. */
+    public static List<Block> toBlocks(String text) {
+        List<Block> blocks = new ArrayList<>();
 
         if (text == null || text.isBlank()) {
-            return lines;
+            return blocks;
         }
 
         if (!HTML_TAGS.matcher(text).find()) {
             for (String line : text.split("\\R")) {
-                lines.add(line);
+                blocks.add(new Block(0, "", List.of(new Run(line, false, false, false, false))));
             }
-            return lines;
+            return blocks;
         }
 
         Document document = Jsoup.parseBodyFragment(text);
-        document.outputSettings().prettyPrint(false);
-        document.select("br").after("\n");
 
-        for (Element block : document.body().children()) {
-            switch (block.tagName()) {
-                case "ul" -> block.children().forEach(item -> addLines(lines, "- ", item));
-                case "ol" -> {
-                    int number = 1;
-                    for (Element item : block.children()) {
-                        addLines(lines, number++ + ". ", item);
-                    }
-                }
-                default -> addLines(lines, "", block);
+        for (Node node : document.body().childNodes()) {
+            if (node instanceof Element element && isList(element)) {
+                addList(blocks, element, 0);
+            } else {
+                blocks.add(new Block(0, "", inlineRuns(node)));
             }
         }
 
-        return lines;
+        return blocks;
     }
 
-    private static void addLines(List<String> lines, String prefix, Element element) {
-        String[] parts = element.wholeText().split("\\R", -1);
+    private static boolean isList(Element element) {
+        return element.tagName().equals("ul") || element.tagName().equals("ol");
+    }
 
-        for (int i = 0; i < parts.length; i++) {
-            String part = parts[i].strip();
-            if (i == 0 || !part.isEmpty()) {
-                lines.add((i == 0 ? prefix : "  ") + part);
+    private static void addList(List<Block> blocks, Element list, int level) {
+        int number = 1;
+
+        for (Element item : list.children()) {
+            String marker = list.tagName().equals("ol") ? number++ + "." : "-";
+            List<Run> runs = new ArrayList<>();
+            List<Element> nested = new ArrayList<>();
+
+            for (Node child : item.childNodes()) {
+                if (child instanceof Element element && isList(element)) {
+                    nested.add(element);
+                } else {
+                    if (!runs.isEmpty() && child instanceof Element element && element.tagName().equals("p")) {
+                        runs.add(new Run("\n", false, false, false, false));
+                    }
+                    runs.addAll(inlineRuns(child));
+                }
             }
+
+            blocks.add(new Block(level, marker, runs));
+            nested.forEach(inner -> addList(blocks, inner, level + 1));
+        }
+    }
+
+    private static List<Run> inlineRuns(Node node) {
+        List<Run> runs = new ArrayList<>();
+        collectRuns(node, false, false, false, false, runs);
+        return runs;
+    }
+
+    private static void collectRuns(Node node, boolean bold, boolean italic, boolean underline, boolean strike, List<Run> runs) {
+        if (node instanceof TextNode textNode) {
+            runs.add(new Run(textNode.getWholeText(), bold, italic, underline, strike));
+            return;
+        }
+
+        if (!(node instanceof Element element)) {
+            return;
+        }
+
+        switch (element.tagName()) {
+            case "br" -> runs.add(new Run("\n", bold, italic, underline, strike));
+            case "strong" -> element.childNodes().forEach(child -> collectRuns(child, true, italic, underline, strike, runs));
+            case "em" -> element.childNodes().forEach(child -> collectRuns(child, bold, true, underline, strike, runs));
+            case "u" -> element.childNodes().forEach(child -> collectRuns(child, bold, italic, true, strike, runs));
+            case "s" -> element.childNodes().forEach(child -> collectRuns(child, bold, italic, underline, true, runs));
+            default -> element.childNodes().forEach(child -> collectRuns(child, bold, italic, underline, strike, runs));
         }
     }
 }

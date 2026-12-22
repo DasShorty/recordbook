@@ -9,7 +9,8 @@ import {MatPaginatorModule, PageEvent} from '@angular/material/paginator';
 import {MatDialogModule, MatDialog} from '@angular/material/dialog';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {BookStore} from '@features/book/state/book.store';
-import {BookId} from '@features/book/models/book.model';
+import {Book, BookId} from '@features/book/models/book.model';
+import {MatSnackBar} from '@angular/material/snack-bar';
 import {AssignTrainerDialogComponent} from './assign-trainer-dialog.component';
 import {CreateRecordbookDialogComponent} from './create-recordbook-dialog.component';
 
@@ -88,6 +89,12 @@ import {CreateRecordbookDialogComponent} from './create-recordbook-dialog.compon
                   </button>
                   <button
                     mat-icon-button
+                    (click)="downloadPdf(element)"
+                    matTooltip="Download PDF">
+                    <mat-icon>picture_as_pdf</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
                     color="warn"
                     (click)="deleteRecordbook($event, element.id)">
                     <mat-icon>delete</mat-icon>
@@ -146,6 +153,7 @@ import {CreateRecordbookDialogComponent} from './create-recordbook-dialog.compon
 export default class RecordbookManagementPage {
   readonly bookStore = inject(BookStore);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
 
   displayedColumns = ['id', 'trainee', 'trainer', 'weeks', 'actions'];
 
@@ -166,6 +174,14 @@ export default class RecordbookManagementPage {
 
         this.bookStore.loadBooks(this.bookStore.page(), this.bookStore.size(), () => {});
       });
+  }
+
+  downloadPdf(book: Book) {
+    this.bookStore.downloadPdf(book, ok => {
+      if (!ok) {
+        this.snackBar.open('The PDF export failed. Please try again.', 'OK', {duration: 5000});
+      }
+    });
   }
 
   openAssignTrainerDialog(bookId: string) {

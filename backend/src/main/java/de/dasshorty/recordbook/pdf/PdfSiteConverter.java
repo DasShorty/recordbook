@@ -26,29 +26,79 @@ public class PdfSiteConverter {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private static final Locale GERMAN_LOCALE = Locale.GERMAN;
-    private final PDDocument pdDocument;
+    private static final float NOTES_X = 120;
+    private static final int NOTES_WIDTH = 450;
+    private static final float NOTES_LINE_HEIGHT = 15;
 
-    public PdfSiteConverter(PDDocument pdDocument) {
+    private final PDDocument pdDocument;
+    private final PDType0Font font;
+    private final PDType0Font semiBold;
+    private final PDImageXObject backgroundImage;
+    private final PdfNoteRenderer noteRenderer;
+
+    public PdfSiteConverter(PDDocument pdDocument) throws IOException {
         this.pdDocument = pdDocument;
+        // loaded once per document, otherwise every page embeds its own copy of the fonts and the image
+        this.font = PdfFontManager.getInterNormal(pdDocument);
+        this.semiBold = PdfFontManager.getSemiBoldInter(pdDocument);
+        this.backgroundImage = PDImageXObject.createFromByteArray(
+                pdDocument,
+                PdfAssetHandler.loadAssetAsByteArray("jpeg/pdf-export_page-background.jpg"),
+                "default_background_svg_image"
+        );
+        this.noteRenderer = new PdfNoteRenderer(this.font, this.semiBold, 12);
+    }
+
+    private PDPage newPage() throws IOException {
+        PDPage page = new PDPage(PDRectangle.A4);
+        this.pdDocument.addPage(page);
+        return page;
+    }
+
+    private void drawBackground(PDPageContentStream contentStream, PDPage page) throws IOException {
+        contentStream.drawImage(this.backgroundImage, 0, 0, page.getMediaBox().getWidth(), page.getMediaBox().getHeight());
     }
 
     public void addWeekPage(BookWeek week) throws IOException {
 
-        PDPage page = new PDPage(PDRectangle.A4);
-        this.pdDocument.addPage(page);
+        List<PdfNoteRenderer.Line> noteLines = this.noteRenderer.layout(WeekNotes.toBlocks(week.getText()), NOTES_WIDTH);
+        PDPage page = this.newPage();
+        int nextNoteLine;
 
-        PDPageContentStream contentStream = new PDPageContentStream(this.pdDocument, page);
+        try (PDPageContentStream contentStream = new PDPageContentStream(this.pdDocument, page)) {
+            this.drawBackground(contentStream, page);
+            nextNoteLine = this.drawWeekPage(contentStream, page, week, noteLines);
+        }
 
-        var font = PdfFontManager.getInterNormal(this.pdDocument);
-        var semiBold = PdfFontManager.getSemiBoldInter(this.pdDocument);
+        // notes that did not fit on the week page continue on extra pages
+        while (nextNoteLine < noteLines.size()) {
+            nextNoteLine = this.addNotesContinuationPage(week, noteLines, nextNoteLine);
+        }
+    }
 
-        // Background image
-        PDImageXObject backgroundImage = PDImageXObject.createFromByteArray(
-                this.pdDocument,
-                PdfAssetHandler.loadAssetAsByteArray("jpeg/pdf-export_page-background.jpg"),
-                "default_background_svg_image"
-        );
-        contentStream.drawImage(backgroundImage, 0, 0, page.getMediaBox().getWidth(), page.getMediaBox().getHeight());
+    private int addNotesContinuationPage(BookWeek week, List<PdfNoteRenderer.Line> noteLines, int firstLine) throws IOException {
+        PDPage page = this.newPage();
+        float centerX = page.getMediaBox().getWidth() / 2;
+        int next = firstLine;
+
+        try (PDPageContentStream contentStream = new PDPageContentStream(this.pdDocument, page)) {
+            this.drawBackground(contentStream, page);
+
+            PdfItemManager.addCenteredText(contentStream, "WOCHENAKTIVITÄTEN (FORTSETZUNG)", centerX, 740, semiBold, 18);
+            PdfItemManager.addCenteredText(contentStream, "Kalenderwoche " + week.getCalendarWeek() + " – Jahr " + week.getYear(), centerX, 715, font, 14);
+
+            float y = 680;
+            while (next < noteLines.size() && y >= 100) {
+                this.noteRenderer.draw(contentStream, noteLines.get(next++), NOTES_X, y);
+                y -= NOTES_LINE_HEIGHT;
+            }
+        }
+
+        return next;
+    }
+
+    /** Draws the week page and returns the index of the first note line that did not fit. */
+    private int drawWeekPage(PDPageContentStream contentStream, PDPage page, BookWeek week, List<PdfNoteRenderer.Line> noteLines) throws IOException {
 
         // Header section
         float pageWidth = page.getMediaBox().getWidth();
@@ -73,16 +123,12 @@ public class PdfSiteConverter {
         float activitiesY = 640;
         PdfItemManager.addText(contentStream, "Wochenaktivitäten", 120, activitiesY, semiBold, 14);
 
-        // Add week text/activities (with word wrapping if needed)
-        float lineHeight = 15;
+        // Week text/activities; whatever does not fit above the day section continues on an extra page
         float textY = activitiesY - 20;
-        outer:
-        for (String paragraph : WeekNotes.toPlainLines(week.getText())) {
-            for (String line : wrapText(paragraph, 450, font, 12)) {
-                PdfItemManager.addText(contentStream, line, 120, textY, font, 12);
-                textY -= lineHeight;
-                if (textY < 550) break outer; // Don't overflow into day section
-            }
+        int nextNoteLine = 0;
+        while (nextNoteLine < noteLines.size() && textY >= 550) {
+            this.noteRenderer.draw(contentStream, noteLines.get(nextNoteLine++), NOTES_X, textY);
+            textY -= NOTES_LINE_HEIGHT;
         }
 
         // Days table section
@@ -108,21 +154,25 @@ public class PdfSiteConverter {
             currentY -= rowHeight;
         }
 
-        // Trainer signature section
+        // Trainer signature section; the week has no accept date, so none is printed
+        float signatureY = 100;
+        String signatureText;
         if (week.getSignedFromTrainer() != null) {
-            float signatureY = 100;
             var trainer = week.getSignedFromTrainer();
-            String trainerName = trainer.getForename() + " " + trainer.getSurname();
-            String signatureText = String.format(
-                    "Ausbilder %s hat die Woche %d am %s angenommen",
-                    trainerName,
-                    week.getCalendarWeek(),
-                    toDateString
+            signatureText = String.format(
+                    "Ausbilder %s %s hat die Woche %d angenommen",
+                    trainer.getForename(),
+                    trainer.getSurname(),
+                    week.getCalendarWeek()
             );
-            PdfItemManager.addCenteredText(contentStream, signatureText, centerX, signatureY, font, 10);
+        } else {
+            signatureText = week.isLocked()
+                    ? "Eingereicht, noch nicht vom Ausbilder bestätigt"
+                    : "Entwurf, noch nicht eingereicht";
         }
+        PdfItemManager.addCenteredText(contentStream, signatureText, centerX, signatureY, font, 10);
 
-        contentStream.close();
+        return nextNoteLine;
     }
 
     private void drawDayRow(PDPageContentStream contentStream, BookDay day, float x, float y,
@@ -168,30 +218,5 @@ public class PdfSiteConverter {
             case SICKNESS -> "Krankheit";
             default -> "-";
         };
-    }
-
-    private String[] wrapText(String text, int maxWidth, PDType0Font font, int fontSize) throws IOException {
-        String[] words = text.split(" ");
-        StringBuilder currentLine = new StringBuilder();
-        var lines = new java.util.ArrayList<String>();
-
-        for (String word : words) {
-            String testLine = currentLine.isEmpty() ? word : currentLine + " " + word;
-            float width = font.getStringWidth(testLine) / 1000 * fontSize;
-
-            if (width > maxWidth && !currentLine.isEmpty()) {
-                lines.add(currentLine.toString());
-                currentLine = new StringBuilder(word);
-            } else {
-                if (!currentLine.isEmpty()) currentLine.append(" ");
-                currentLine.append(word);
-            }
-        }
-
-        if (!currentLine.isEmpty()) {
-            lines.add(currentLine.toString());
-        }
-
-        return lines.toArray(new String[0]);
     }
 }
