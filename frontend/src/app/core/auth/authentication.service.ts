@@ -33,7 +33,7 @@ export class AuthenticationService {
   }
 
   public refreshToken() {
-    return this.httpClient.get<void>(httpConfig.baseUrl + 'authentication/refresh', {
+    return this.httpClient.post<void>(httpConfig.baseUrl + 'authentication/refresh', {}, {
       withCredentials: true,
       observe: "response"
     });

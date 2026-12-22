@@ -1,10 +1,9 @@
 package de.dasshorty.recordbook.book.week;
 
+import de.dasshorty.recordbook.book.Book;
 import de.dasshorty.recordbook.book.BookService;
 import de.dasshorty.recordbook.book.week.dto.BookWeekDto;
-import de.dasshorty.recordbook.book.week.dto.UpdateBookWeekDto;
-import de.dasshorty.recordbook.exception.NotExistingException;
-import de.dasshorty.recordbook.http.handler.UserInputHandler;
+import de.dasshorty.recordbook.book.week.dto.UpdateBookWeekCommand;
 import de.dasshorty.recordbook.http.result.ErrorResult;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -16,8 +15,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Calendar;
-import java.util.UUID;
+import java.time.LocalDate;
+import java.time.temporal.IsoFields;
 
 @RestController
 @RequestMapping("/books")
@@ -33,60 +32,61 @@ public class BookWeekController {
 
     @GetMapping("/{bookId}/weeks")
     @PreAuthorize("hasAnyAuthority('ADMINISTRATOR', 'TRAINER', 'TRAINEE')")
-    public ResponseEntity<Page<BookWeekDto>> getWeeks(@PathVariable UUID bookId, @PageableDefault Pageable pageable) {
-        return ResponseEntity.ok(bookService.getBookWeeks(bookId, pageable).map(BookWeek::toDto));
+    public ResponseEntity<Page<BookWeekDto>> getWeeks(@PathVariable("bookId") Book book, @PageableDefault Pageable pageable) {
+        this.bookService.assertAccess(book);
+        return ResponseEntity.ok(bookService.getBookWeeks(book.getId(), pageable).map(BookWeek::toDto));
     }
 
     @GetMapping("/{bookId}/weeks/{year}/{cw}")
     @PreAuthorize("hasAnyAuthority('ADMINISTRATOR', 'TRAINER', 'TRAINEE')")
-    public ResponseEntity<?> getWeekByCalendarWeek(@PathVariable UUID bookId, @PathVariable("cw") @Min(1) Integer calendarWeek, @PathVariable Integer year) {
-        int convertedYear = UserInputHandler.validInteger(year) ? year : Calendar.getInstance().get(Calendar.YEAR);
+    public ResponseEntity<?> getWeekByCalendarWeek(@PathVariable("bookId") Book book, @PathVariable("cw") @Min(1) Integer calendarWeek, @PathVariable Integer year) {
+        this.bookService.assertAccess(book);
 
-        if (calendarWeek < 0 || calendarWeek > Calendar.getInstance().getWeeksInWeekYear()) {
+        if (year < 1970 || year > 2200) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResult("invalid year", "year"));
+        }
+
+        // 28 December always lies in the last ISO week of its year
+        int weeksInYear = LocalDate.of(year, 12, 28).get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+
+        if (calendarWeek < 1 || calendarWeek > weeksInYear) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResult("invalid calendar week", "week"));
         }
 
-        try {
-            var week = this.bookWeekService.getOrCreateWeekForBook(bookId, calendarWeek, convertedYear);
-            return ResponseEntity.of(week);
-        } catch (NotExistingException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResult("not found", e.getMessage()));
-        }
+        var week = this.bookWeekService.getOrCreateWeekForBook(book, calendarWeek, year);
+        return ResponseEntity.of(week);
     }
 
     @PutMapping("/{bookId}/weeks/{weekId}")
     @PreAuthorize("hasAnyAuthority('TRAINEE')")
-    public ResponseEntity<?> updateWeek(@PathVariable UUID bookId, @PathVariable UUID weekId, @Valid @RequestBody UpdateBookWeekDto updateDto) {
-        try {
-            var updatedWeek = this.bookWeekService.updateWeek(bookId, weekId, updateDto);
-            return ResponseEntity.of(updatedWeek);
-        } catch (NotExistingException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResult("not found", e.getMessage()));
-        }
+    public ResponseEntity<?> updateWeek(@PathVariable("bookId") Book book, @PathVariable("weekId") BookWeek bookWeek, @Valid @RequestBody UpdateBookWeekCommand updateDto) {
+        this.bookService.assertAccess(book);
+        var updatedWeek = this.bookWeekService.updateWeek(book.getId(), bookWeek, updateDto);
+        return ResponseEntity.of(updatedWeek);
     }
 
     @PatchMapping("/weeks/{weekId}/submit")
     @PreAuthorize("hasAnyAuthority('TRAINEE')")
-    public ResponseEntity<?> submitWeek(@PathVariable UUID weekId) {
-        return ResponseEntity.ok(this.bookWeekService.submitWeek(weekId));
+    public ResponseEntity<?> submitWeek(@PathVariable("weekId") BookWeek bookWeek) {
+        return ResponseEntity.ok(this.bookWeekService.submitWeek(bookWeek));
     }
 
     @PatchMapping("/weeks/{weekId}/accept")
     @PreAuthorize("hasAnyAuthority('TRAINER', 'ADMINISTRATOR')")
-    public ResponseEntity<?> submitWeek(@PathVariable UUID weekId, @CookieValue("access_token") String accessToken) {
-        return ResponseEntity.ok(this.bookWeekService.acceptWeek(weekId, accessToken));
+    public ResponseEntity<?> acceptWeek(@PathVariable("weekId") BookWeek bookWeek, @CookieValue("access_token") String accessToken) {
+        return ResponseEntity.ok(this.bookWeekService.acceptWeek(bookWeek, accessToken));
     }
 
     @PatchMapping("/weeks/{weekId}/deny")
     @PreAuthorize("hasAnyAuthority('TRAINER', 'ADMINISTRATOR')")
-    public ResponseEntity<?> denyWeek(@PathVariable UUID weekId) {
-        return ResponseEntity.ok(this.bookWeekService.denyWeek(weekId));
+    public ResponseEntity<?> denyWeek(@PathVariable("weekId") BookWeek bookWeek) {
+        return ResponseEntity.ok(this.bookWeekService.denyWeek(bookWeek));
     }
 
     @DeleteMapping("/weeks/{weekId}")
     @PreAuthorize("hasAnyAuthority('TRAINEE', 'ADMINISTRATOR')")
-    public ResponseEntity<?> deleteWeek(@PathVariable UUID weekId) {
-        this.bookWeekService.deleteWeek(weekId);
+    public ResponseEntity<?> deleteWeek(@PathVariable("weekId") BookWeek bookWeek) {
+        this.bookWeekService.deleteWeek(bookWeek);
         return ResponseEntity.noContent().build();
     }
 }

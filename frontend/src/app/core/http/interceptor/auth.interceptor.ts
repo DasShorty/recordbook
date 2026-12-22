@@ -12,7 +12,6 @@ export function validateAuthenticationInterceptor(req: HttpRequest<unknown>, nex
   const userStore = inject(UserStore);
 
   const handleLogoutAndFlow = (error: any) => {
-    console.log("Handling logout due to error:", error);
     userStore.clearActiveUser();
     authenticationService.logout().then();
     router.navigateByUrl('/login').then();
@@ -22,8 +21,9 @@ export function validateAuthenticationInterceptor(req: HttpRequest<unknown>, nex
   return next(req).pipe(
     catchError(error => {
 
-      console.log("Auth Interceptor caught error:", error);
-      if (!error || error.status !== 403) {
+      // 401 = missing/expired token. 403 means "not allowed" and must not log the user out.
+      // The auth endpoints answer 401 themselves (e.g. wrong password), so they are never retried.
+      if (!error || error.status !== 401 || /\/authentication\/(login|logout|refresh)$/.test(req.url)) {
         return throwError(() => error);
       }
 
@@ -31,8 +31,6 @@ export function validateAuthenticationInterceptor(req: HttpRequest<unknown>, nex
         take(1),
         catchError(() => handleLogoutAndFlow(error)),
         switchMap(refreshRes => {
-
-          console.log("Refresh token response in interceptor:", refreshRes);
 
           if (refreshRes?.ok) {
             return next(req);

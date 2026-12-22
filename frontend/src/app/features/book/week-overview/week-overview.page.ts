@@ -1,4 +1,4 @@
-import {Component, ChangeDetectionStrategy, inject} from '@angular/core';
+import {afterNextRender, Component, ChangeDetectionStrategy, computed, effect, inject, Injector} from '@angular/core';
 import {CommonModule} from '@angular/common';
 import {MatCardModule} from '@angular/material/card';
 import {MatButtonModule} from '@angular/material/button';
@@ -17,11 +17,15 @@ import {BookWeek, BookWeekId, BookWeekStatus} from '@features/book/models/book.w
 import {DateFormatService} from '@features/book/services/date.format.service';
 import {PresenceDisplay} from '@features/book/models/presence.type';
 import {WeekEditorDialogComponent} from './week-editor-dialog.component';
+import {MatSnackBar} from '@angular/material/snack-bar';
+import {Book} from '@features/book/models/book.model';
+import {NoteHtmlPipe} from '@shared/rich-text/note-html';
 
 @Component({
   selector: 'app-week-overview-page',
   imports: [
     CommonModule,
+    NoteHtmlPipe,
     MatCardModule,
     MatButtonModule,
     MatIconModule,
@@ -36,6 +40,12 @@ import {WeekEditorDialogComponent} from './week-editor-dialog.component';
       <mat-card>
         <mat-card-header>
           <mat-card-title>Week Overview</mat-card-title>
+          @if (bookStore.activeBook().id) {
+            <button mat-stroked-button class="pdf-btn" (click)="downloadPdf(bookStore.activeBook())">
+              <mat-icon>picture_as_pdf</mat-icon>
+              Download PDF
+            </button>
+          }
           @if (isTrainee()) {
             <button
               mat-raised-button
@@ -54,11 +64,16 @@ import {WeekEditorDialogComponent} from './week-editor-dialog.component';
           } @else if (bookStore.activeBook().weeks && bookStore.activeBook().weeks.length > 0) {
             <mat-accordion>
               @for (week of bookStore.activeBook().weeks; track week.id) {
-                <mat-expansion-panel>
+                <mat-expansion-panel
+                  [id]="'week-' + week.id"
+                  [class.current-week]="week.id === currentWeekId()">
                   <mat-expansion-panel-header>
                     <mat-panel-title>
                       <span class="week-title">
                         Week {{ week.calendarWeek }} / {{ week.year }}
+                        @if (week.id === currentWeekId()) {
+                          <span class="current-badge">Current week</span>
+                        }
                       </span>
                       <span class="week-status" [class]="getWeekStatus(week)">
                         {{ getWeekStatusLabel(week) }}
@@ -67,7 +82,12 @@ import {WeekEditorDialogComponent} from './week-editor-dialog.component';
                   </mat-expansion-panel-header>
 
                   <div class="week-details">
-                    <p><strong>Notes:</strong> {{ week.text || 'No notes' }}</p>
+                    <strong>Notes:</strong>
+                    @if (week.text) {
+                      <div class="rich-note" [innerHTML]="week.text | noteHtml"></div>
+                    } @else {
+                      <p>No notes</p>
+                    }
 
                     @if (week.days && week.days.length > 0) {
                       <div class="days-section">
@@ -149,6 +169,14 @@ import {WeekEditorDialogComponent} from './week-editor-dialog.component';
       margin-bottom: 24px;
     }
 
+    .pdf-btn {
+      margin-left: auto;
+    }
+
+    .pdf-btn + .create-btn {
+      margin-left: 8px;
+    }
+
     .create-btn {
       margin-left: auto;
     }
@@ -156,6 +184,30 @@ import {WeekEditorDialogComponent} from './week-editor-dialog.component';
     .week-title {
       margin-right: 16px;
       font-weight: 500;
+    }
+
+    .current-week {
+      border-left: 4px solid #1976d2;
+      animation: current-week-flash 2.4s ease-out 1;
+    }
+
+    .current-badge {
+      margin-left: 8px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #fff;
+      background: #1976d2;
+    }
+
+    @keyframes current-week-flash {
+      0%, 40% { box-shadow: 0 0 0 4px rgba(25, 118, 210, 0.45); background-color: rgba(25, 118, 210, 0.12); }
+      100% { box-shadow: none; background-color: transparent; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .current-week { animation: none; }
     }
 
     .week-status {
@@ -248,9 +300,53 @@ export default class WeekOverviewPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly dateFormatService = inject(DateFormatService);
+  private readonly snackBar = inject(MatSnackBar);
+
+  private readonly injector = inject(Injector);
+  private scrolledToCurrentWeek = false;
+
+  // The week that contains today. Only exists once the trainee has created it.
+  protected readonly currentWeekId = computed(() => {
+    if (!this.isTrainee()) {
+      return null;
+    }
+
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const week = this.bookStore.activeBook().weeks?.find(w => w.days?.some(day => day.date === today));
+    return week?.id ?? null;
+  });
 
   constructor() {
     this.bookStore.getOwnBook(() => {
+    });
+
+    // Scroll once per visit, after the weeks are rendered.
+    effect(() => {
+      const weekId = this.currentWeekId();
+
+      if (!weekId || this.bookStore.loading() || this.scrolledToCurrentWeek) {
+        return;
+      }
+
+      afterNextRender(() => {
+        const element = document.getElementById('week-' + weekId);
+        if (!element) {
+          return;
+        }
+
+        this.scrolledToCurrentWeek = true;
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        element.scrollIntoView({behavior: reduceMotion ? 'auto' : 'smooth', block: 'center'});
+      }, {injector: this.injector});
+    });
+  }
+
+  downloadPdf(book: Book) {
+    this.bookStore.downloadPdf(book, ok => {
+      if (!ok) {
+        this.snackBar.open('The PDF export failed. Please try again.', 'OK', {duration: 5000});
+      }
     });
   }
 

@@ -44,6 +44,15 @@ export const AdminUserStore = signalStore(
 
       },
 
+      deleteUser(userId: string, response: Consumer<{ ok: boolean, message?: string }>) {
+        httpClient.delete<void>(httpConfig.baseUrl + "users/" + userId, {
+          withCredentials: true
+        }).subscribe({
+          next: () => response({ok: true}),
+          error: err => response({ok: false, message: err?.error?.detail})
+        });
+      },
+
       createUser(user: CreateUser, response: Consumer<User>) {
         httpClient.post<User>(httpConfig.baseUrl + "users", user, {
           withCredentials: true

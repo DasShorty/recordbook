@@ -72,8 +72,8 @@ import {CreateUserDialogComponent} from './create-user-dialog.component';
               <!-- Actions Column -->
               <ng-container matColumnDef="actions">
                 <th mat-header-cell *matHeaderCellDef>Actions</th>
-                <td mat-cell *matCellDef>
-                  <button mat-icon-button color="warn" (click)="deleteUser($event)">
+                <td mat-cell *matCellDef="let element">
+                  <button mat-icon-button color="warn" (click)="deleteUser($event, element.id)">
                     <mat-icon>delete</mat-icon>
                   </button>
                 </td>
@@ -136,12 +136,19 @@ export default class UsersPage {
     });
   }
 
-  deleteUser(event: Event) {
+  deleteUser(event: Event, userId: string) {
     event.preventDefault();
-    if (confirm('Are you sure you want to delete this user?')) {
-      // TODO: Implement delete functionality when backend endpoint is available
-      alert('Delete functionality coming soon');
+    if (!confirm('Are you sure you want to delete this user?')) {
+      return;
     }
+
+    this.adminUserStore.deleteUser(userId, result => {
+      if (result.ok) {
+        this.adminUserStore.getUsers(20, 0);
+      } else {
+        alert(result.message ?? 'The user could not be deleted.');
+      }
+    });
   }
 }
 

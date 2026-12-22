@@ -10,11 +10,15 @@ import {MatDividerModule} from '@angular/material/divider';
 import {MatDialog, MatDialogModule} from '@angular/material/dialog';
 import {BookStore} from '@features/book/state/book.store';
 import {ApprovalDialogComponent} from './approval-dialog.component';
+import {MatSnackBar} from '@angular/material/snack-bar';
+import {Book} from '@features/book/models/book.model';
+import {NoteHtmlPipe} from '@shared/rich-text/note-html';
 
 @Component({
   selector: 'app-week-approval-page',
   imports: [
     CommonModule,
+    NoteHtmlPipe,
     MatCardModule,
     MatButtonModule,
     MatIconModule,
@@ -29,6 +33,12 @@ import {ApprovalDialogComponent} from './approval-dialog.component';
       <mat-card>
         <mat-card-header>
           <mat-card-title>Week Approval</mat-card-title>
+          @if (bookStore.activeBook().id) {
+            <button mat-stroked-button class="download-btn" (click)="downloadPdf(bookStore.activeBook())">
+              <mat-icon>picture_as_pdf</mat-icon>
+              Download PDF
+            </button>
+          }
         </mat-card-header>
 
         <mat-card-content>
@@ -47,7 +57,11 @@ import {ApprovalDialogComponent} from './approval-dialog.component';
                       </mat-card-header>
 
                       <mat-card-content>
-                        <p>{{ week.text || 'No notes' }}</p>
+                        @if (week.text) {
+                          <div class="rich-note" [innerHTML]="week.text | noteHtml"></div>
+                        } @else {
+                          <p>No notes</p>
+                        }
                       </mat-card-content>
 
                       <mat-card-actions>
@@ -82,7 +96,11 @@ import {ApprovalDialogComponent} from './approval-dialog.component';
                       </mat-card-header>
 
                       <mat-card-content>
-                        <p>{{ week.text || 'No notes' }}</p>
+                        @if (week.text) {
+                          <div class="rich-note" [innerHTML]="week.text | noteHtml"></div>
+                        } @else {
+                          <p>No notes</p>
+                        }
                         @if (week.signedFromTrainer) {
                           <p class="signed-info">
                             Signed by: {{ week.signedFromTrainer.forename }} {{ week.signedFromTrainer.surname }}
@@ -105,7 +123,11 @@ import {ApprovalDialogComponent} from './approval-dialog.component';
                       </mat-card-header>
 
                       <mat-card-content>
-                        <p>{{ week.text || 'No notes' }}</p>
+                        @if (week.text) {
+                          <div class="rich-note" [innerHTML]="week.text | noteHtml"></div>
+                        } @else {
+                          <p>No notes</p>
+                        }
                       </mat-card-content>
                     </mat-card>
                   }
@@ -120,6 +142,15 @@ import {ApprovalDialogComponent} from './approval-dialog.component';
     </div>
   `,
   styles: [`
+    mat-card-header {
+      display: flex;
+      align-items: center;
+    }
+
+    .download-btn {
+      margin-left: auto;
+    }
+
     .page-container {
       padding: 24px;
       max-width: 1000px;
@@ -170,10 +201,19 @@ import {ApprovalDialogComponent} from './approval-dialog.component';
 export default class WeekApprovalPage {
   readonly bookStore = inject(BookStore);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
 
   constructor() {
     // Load the trainer's book
     this.bookStore.getOwnBook(() => {});
+  }
+
+  downloadPdf(book: Book) {
+    this.bookStore.downloadPdf(book, ok => {
+      if (!ok) {
+        this.snackBar.open('The PDF export failed. Please try again.', 'OK', {duration: 5000});
+      }
+    });
   }
 
   getPendingWeeks() {

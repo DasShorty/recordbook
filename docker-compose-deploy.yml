@@ -6,10 +6,8 @@ services:
     shm_size: 128mb
     environment:
       - 'POSTGRES_USER=root'
-      - 'POSTGRES_PASSWORD=mysecretpassword'
+      - 'POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}'
       - 'POSTGRES_DB=recordbook'
-    ports:
-      - '5432:5432'
     volumes:
       - postgres:/var/lib/postgresql
     healthcheck:
@@ -22,39 +20,24 @@ services:
       - recordbook-network
     restart: unless-stopped
 
-  redis:
-    container_name: recordbook-redis
-    image: 'redis:latest'
-    environment:
-      - 'REDIS_PASSWORD=secret'
-    ports:
-      - '6379:6379'
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 5s
-    networks:
-      - recordbook-network
-    restart: unless-stopped
-
   backend:
     container_name: recordbook-backend
     build:
       context: ./backend
       dockerfile: Dockerfile
     environment:
-      - 'SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/recordbook'
-      - 'SPRING_DATASOURCE_USERNAME=root'
-      - 'SPRING_DATASOURCE_PASSWORD=mysecretpassword'
-      - 'SPRING_REDIS_HOST=redis'
-      - 'SPRING_REDIS_PORT=6379'
-      - 'SPRING_REDIS_PASSWORD=secret'
+      - 'DATASOURCE_URL=jdbc:postgresql://postgres:5432/recordbook'
+      - 'DATASOURCE_USERNAME=root'
+      - 'DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}'
+      - 'JWT_SECRET=${JWT_SECRET:?set JWT_SECRET (at least 32 characters)}'
+      - 'ADMINISTRATOR_PASSWORD=${ADMINISTRATOR_PASSWORD:?set ADMINISTRATOR_PASSWORD}'
+      - 'FRONTEND_DOMAIN=${FRONTEND_DOMAIN:?set FRONTEND_DOMAIN, e.g. https://recordbook.example.com}'
+      # set to false only when the site is served over plain http
+      - 'HTTP_COOKIE_SECURE=${HTTP_COOKIE_SECURE:-true}'
+      - 'MAIL_HOST=${MAIL_HOST:?set MAIL_HOST}'
+      - 'MAIL_PORT=${MAIL_PORT:-25}'
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     networks:
       - recordbook-network

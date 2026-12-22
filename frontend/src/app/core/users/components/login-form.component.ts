@@ -43,7 +43,7 @@ import {firstValueFrom} from 'rxjs';
 
       <mat-card-header>
         <mat-card-title>Berichtsheft</mat-card-title>
-        <mat-card-subtitle>Recordbook v2.0 - Berichtsheftsoftware</mat-card-subtitle>
+        <mat-card-subtitle>Recordbook v2.1 - Berichtsheftsoftware</mat-card-subtitle>
       </mat-card-header>
 
       <mat-card-content>
@@ -209,8 +209,11 @@ export class LoginFormComponent {
         this.errorMessage.set('Anmeldung fehlgeschlagen. Bitte überprüfen Sie Ihre Anmeldedaten.');
       }
     } catch (error) {
-      console.error('Login error:', error);
-      this.errorMessage.set('Ein Fehler ist aufgetreten. Bitte versuchen Sie es später erneut.');
+      if ((error as { status?: number })?.status === 401) {
+        this.errorMessage.set('Anmeldung fehlgeschlagen. Bitte überprüfen Sie Ihre Anmeldedaten.');
+      } else {
+        this.errorMessage.set('Ein Fehler ist aufgetreten. Bitte versuchen Sie es später erneut.');
+      }
     } finally {
       this.isLoading.set(false);
     }

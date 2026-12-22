@@ -17,16 +17,5 @@ services:
       interval: 10s
       timeout: 30s
       retries: 5
-  redis:
-    image: 'redis:latest'
-    ports:
-      - '6379:6379'
-    environment:
-      - 'REDIS_PASSWORD=secret'
-    healthcheck:
-      test: ["CMD-SHELL", "echo 'auth ${REDIS_PASSWORD}\nping' | redis-cli | grep PONG"]
-      interval: 10s
-      timeout: 30s
-      retries: 5
 volumes:
   postgres:

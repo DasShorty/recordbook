@@ -3,6 +3,7 @@ package de.dasshorty.recordbook.authentication;
 import de.dasshorty.recordbook.authentication.jwt.JwtHandler;
 import de.dasshorty.recordbook.user.User;
 import de.dasshorty.recordbook.user.UserService;
+import io.jsonwebtoken.JwtException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.util.Pair;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -28,7 +29,15 @@ public class AuthenticationService {
     }
 
     public boolean isRefreshTokenValid(String refreshToken) {
-        return this.jwtHandler.checkRefreshToken(refreshToken) && this.jwtHandler.isTokenSigned(refreshToken);
+        if (refreshToken == null) {
+            return false;
+        }
+
+        try {
+            return this.jwtHandler.checkRefreshToken(refreshToken) && this.jwtHandler.isTokenSigned(refreshToken);
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
     }
 
     public Pair<String, String> authenticate(String email, String password) throws AccountNotFoundException, BadCredentialsException {

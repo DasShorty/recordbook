@@ -195,6 +195,37 @@ export const BookStore = signalStore(
             response({ok: false, data: null});
           }
         });
+      },
+
+      deleteBook(bookId: BookId, response: Consumer<{ ok: boolean, message?: string }>) {
+        httpClient.delete<void>(httpConfig.baseUrl + "books/" + bookId, {
+          withCredentials: true
+        }).subscribe({
+          next: () => response({ok: true}),
+          error: err => response({ok: false, message: err?.error?.detail})
+        });
+      },
+
+      downloadPdf(book: Book, response: Consumer<boolean>) {
+        this.exportBook(book.id).subscribe({
+          next: blob => {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `Berichtsheft_${book.trainee?.surname ?? ''}_${book.trainee?.forename ?? ''}.pdf`.replace(/[\\/:*?"<>|\s]+/g, '_');
+            link.click();
+            URL.revokeObjectURL(url);
+            response(true);
+          },
+          error: () => response(false)
+        });
+      },
+
+      exportBook(bookId: BookId) {
+        return httpClient.get(httpConfig.baseUrl + "books/" + bookId + "/export", {
+          withCredentials: true,
+          responseType: "blob"
+        });
       }
 
     }

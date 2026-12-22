@@ -50,7 +50,9 @@ public class JwtHandler {
     }
 
     private SecretKey generateSecretKey() {
-        assert SECRET_KEY != null;
+        if (SECRET_KEY == null || SECRET_KEY.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("jwt.secret must be set and at least 32 bytes long");
+        }
         return Keys.hmacShaKeyFor(SECRET_KEY.getBytes(StandardCharsets.UTF_8));
     }
 

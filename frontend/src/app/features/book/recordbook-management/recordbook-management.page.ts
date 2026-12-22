@@ -9,6 +9,8 @@ import {MatPaginatorModule, PageEvent} from '@angular/material/paginator';
 import {MatDialogModule, MatDialog} from '@angular/material/dialog';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {BookStore} from '@features/book/state/book.store';
+import {Book, BookId} from '@features/book/models/book.model';
+import {MatSnackBar} from '@angular/material/snack-bar';
 import {AssignTrainerDialogComponent} from './assign-trainer-dialog.component';
 import {CreateRecordbookDialogComponent} from './create-recordbook-dialog.component';
 
@@ -87,8 +89,14 @@ import {CreateRecordbookDialogComponent} from './create-recordbook-dialog.compon
                   </button>
                   <button
                     mat-icon-button
+                    (click)="downloadPdf(element)"
+                    matTooltip="Download PDF">
+                    <mat-icon>picture_as_pdf</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
                     color="warn"
-                    (click)="deleteRecordbook($event)">
+                    (click)="deleteRecordbook($event, element.id)">
                     <mat-icon>delete</mat-icon>
                   </button>
                 </td>
@@ -145,6 +153,7 @@ import {CreateRecordbookDialogComponent} from './create-recordbook-dialog.compon
 export default class RecordbookManagementPage {
   readonly bookStore = inject(BookStore);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
 
   displayedColumns = ['id', 'trainee', 'trainer', 'weeks', 'actions'];
 
@@ -167,6 +176,14 @@ export default class RecordbookManagementPage {
       });
   }
 
+  downloadPdf(book: Book) {
+    this.bookStore.downloadPdf(book, ok => {
+      if (!ok) {
+        this.snackBar.open('The PDF export failed. Please try again.', 'OK', {duration: 5000});
+      }
+    });
+  }
+
   openAssignTrainerDialog(bookId: string) {
     this.dialog.open(AssignTrainerDialogComponent, {
       width: '500px',
@@ -174,12 +191,19 @@ export default class RecordbookManagementPage {
     });
   }
 
-  deleteRecordbook(event: Event) {
+  deleteRecordbook(event: Event, bookId: BookId) {
     event.preventDefault();
-    if (confirm('Are you sure you want to delete this recordbook?')) {
-      // TODO: Implement delete functionality
-      alert('Delete recordbook functionality coming soon');
+    if (!confirm('Are you sure you want to delete this recordbook? All its weeks will be deleted too.')) {
+      return;
     }
+
+    this.bookStore.deleteBook(bookId, result => {
+      if (result.ok) {
+        this.bookStore.loadBooks(this.bookStore.page(), this.bookStore.size(), () => {});
+      } else {
+        alert(result.message ?? 'The recordbook could not be deleted.');
+      }
+    });
   }
 
   onPageChange(event: PageEvent) {

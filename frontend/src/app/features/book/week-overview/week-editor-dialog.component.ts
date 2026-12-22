@@ -13,6 +13,7 @@ import {BookWeekStore} from '@features/book/state/book.week.store';
 import {BookDay} from '@features/book/models/book.day.model';
 import {BookWeek, BookWeekId} from '@features/book/models/book.week.model';
 import {DateFormatService} from '@features/book/services/date.format.service';
+import {RichTextEditorComponent} from '@shared/rich-text/rich-text-editor.component';
 import {Presence, PresenceDisplay, PresenceType} from '@features/book/models/presence.type';
 
 type WeekEditorMode = 'create' | 'edit' | 'view';
@@ -40,6 +41,7 @@ type WeekEditorResult = {
     MatButtonModule,
     MatSelectModule,
     MatSnackBarModule,
+    RichTextEditorComponent,
   ],
   template: `
     <h2 mat-dialog-title>
@@ -67,10 +69,10 @@ type WeekEditorResult = {
           </div>
         }
 
-        <mat-form-field appearance="outline" class="full-width">
-          <mat-label>Week Notes (optional)</mat-label>
-          <textarea matInput rows="4" formControlName="text"></textarea>
-        </mat-form-field>
+        <div class="notes-field full-width">
+          <label class="notes-label" id="week-notes-label">Week Notes (optional)</label>
+          <rich-text-editor formControlName="text" [readonly]="!isEditable()" aria-labelledby="week-notes-label" />
+        </div>
 
         @if (dayGroups().length > 0) {
           <div class="days-grid" formArrayName="days">
@@ -143,6 +145,17 @@ type WeekEditorResult = {
     `
       :host {
         display: block;
+      }
+
+      .notes-label {
+        display: block;
+        margin-bottom: 4px;
+        font-size: 0.875rem;
+        color: var(--mat-sys-on-surface-variant);
+      }
+
+      .notes-field {
+        margin-bottom: 16px;
       }
 
       mat-dialog-content {

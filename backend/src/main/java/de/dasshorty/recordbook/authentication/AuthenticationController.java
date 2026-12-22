@@ -25,9 +25,9 @@ public class AuthenticationController {
 
     @Value("${http.cookie.secure}")
     boolean secureHttpCookies;
-    @Value("${http.cookie.accessToken.lifespan}")
+    @Value("${jwt.access-token.expiration}")
     private long accessTokenLifespan;
-    @Value("${http.cookie.refreshToken.lifespan}")
+    @Value("${jwt.refresh-token.expiration}")
     private long refreshTokenLifespan;
     @Value("${http.cookie.domain}")
     private String cookieDomain;
@@ -46,26 +46,25 @@ public class AuthenticationController {
             this.setTokenCookies(response, tokenPair.getFirst(), tokenPair.getSecond());
 
             return ResponseEntity.ok().build();
-        } catch (BadCredentialsException e) {
-            return ResponseEntity.badRequest().body(new ErrorResult("bad credentials", "req-body"));
-        } catch (AccountNotFoundException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResult("account not found", "req-body"));
+        } catch (BadCredentialsException | AccountNotFoundException e) {
+            // same answer for both, so the endpoint does not reveal which emails exist
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResult("invalid email or password", "req-body"));
         }
 
     }
 
-    @GetMapping("/refresh")
+    @PostMapping("/refresh")
     public ResponseEntity<?> refreshAccessToken(@CookieValue(name = "refresh_token", required = false) String refreshToken,
                                                 HttpServletResponse response) {
 
         if (!this.authenticationService.isRefreshTokenValid(refreshToken)) {
-            return ResponseEntity.badRequest().body("Invalid refresh token");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResult("invalid refresh token", "refresh_token cookie"));
         }
 
         Optional<User> optionalUserDto = this.authenticationService.obtainUserByToken(refreshToken);
 
-        if (optionalUserDto.isEmpty()) {
-            return ResponseEntity.notFound().build();
+        if (optionalUserDto.isEmpty() || !optionalUserDto.get().isAccountNonLocked() || !optionalUserDto.get().isAccountNonExpired()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResult("account not available", "refresh_token cookie"));
         }
 
         User user = optionalUserDto.get();
