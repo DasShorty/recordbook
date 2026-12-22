@@ -2,6 +2,7 @@ package de.dasshorty.recordbook.pdf;
 
 import de.dasshorty.recordbook.book.WeekDateHelper;
 import de.dasshorty.recordbook.book.week.BookWeek;
+import de.dasshorty.recordbook.book.week.WeekNotes;
 import de.dasshorty.recordbook.book.week.day.BookDay;
 import de.dasshorty.recordbook.book.week.day.Presence;
 import de.dasshorty.recordbook.book.week.day.PresenceLocation;
@@ -73,15 +74,14 @@ public class PdfSiteConverter {
         PdfItemManager.addText(contentStream, "Wochenaktivitäten", 120, activitiesY, semiBold, 14);
 
         // Add week text/activities (with word wrapping if needed)
-        String weekText = week.getText() != null ? week.getText() : "";
-        if (!weekText.isEmpty()) {
-            String[] lines = wrapText(weekText, 450, font, 12);
-            float lineHeight = 15;
-            float textY = activitiesY - 20;
-            for (String line : lines) {
+        float lineHeight = 15;
+        float textY = activitiesY - 20;
+        outer:
+        for (String paragraph : WeekNotes.toPlainLines(week.getText())) {
+            for (String line : wrapText(paragraph, 450, font, 12)) {
                 PdfItemManager.addText(contentStream, line, 120, textY, font, 12);
                 textY -= lineHeight;
-                if (textY < 550) break; // Don't overflow into day section
+                if (textY < 550) break outer; // Don't overflow into day section
             }
         }
 

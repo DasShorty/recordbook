@@ -13,8 +13,6 @@ export const bookManagerIdResolver: ResolveFn<Book> = (
   const bookId = route.paramMap.get('bookId')!;
   const cachedBook = bookStore.books().filter(book => book.id === bookId).pop();
 
-  console.log("Resolving book with id:", bookId, "Cached book:", cachedBook);
-
   if (cachedBook) {
     return of(cachedBook);
   }
@@ -25,7 +23,6 @@ export const bookManagerIdResolver: ResolveFn<Book> = (
         if (!book) {
           return of(new RedirectCommand(router.parseUrl("/record-book/manage")));
         }
-        console.log("Resolved book from server:", book);
         return of(book);
       }),
       catchError(() => {

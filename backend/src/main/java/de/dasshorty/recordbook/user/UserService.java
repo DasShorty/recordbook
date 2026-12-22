@@ -1,5 +1,6 @@
 package de.dasshorty.recordbook.user;
 
+import de.dasshorty.recordbook.book.BookRepository;
 import de.dasshorty.recordbook.exceptions.ForbiddenException;
 import de.dasshorty.recordbook.mail.MailService;
 import de.dasshorty.recordbook.user.dto.CreateUserCommand;
@@ -29,6 +30,7 @@ public class UserService implements UserDetailsService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final MailService mailService;
+    private final BookRepository bookRepository;
 
     @Value("${administrator.user.email}")
     private String administratorUserEmail;
@@ -45,8 +47,9 @@ public class UserService implements UserDetailsService {
     @Autowired
     public UserService(
             UserRepository userRepository,
-            PasswordEncoder passwordEncoder, MailService mailService
+            PasswordEncoder passwordEncoder, MailService mailService, BookRepository bookRepository
     ) {
+        this.bookRepository = bookRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.mailService = mailService;
@@ -110,6 +113,16 @@ public class UserService implements UserDetailsService {
             throw new ForbiddenException(
                     "Only administrators can delete administrator accounts"
             );
+        }
+
+        var currentUserId = SecurityContextHolder.getContext().getAuthentication().getName();
+
+        if (user.getId().toString().equals(currentUserId)) {
+            throw new IllegalStateException("You cannot delete your own account");
+        }
+
+        if (this.bookRepository.existsByTraineeOrTrainer(user, user)) {
+            throw new IllegalStateException("User is assigned to a recordbook, delete or reassign the recordbook first");
         }
 
         this.userRepository.deleteById(user.getId());

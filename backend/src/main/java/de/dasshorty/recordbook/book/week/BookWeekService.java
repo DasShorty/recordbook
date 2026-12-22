@@ -13,7 +13,6 @@ import de.dasshorty.recordbook.book.week.dto.UpdateBookWeekCommand;
 import de.dasshorty.recordbook.book.week.exceptions.BookWeekNotFoundException;
 import de.dasshorty.recordbook.book.week.exceptions.BookWeekNotLockedException;
 import de.dasshorty.recordbook.mail.MailService;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,9 +57,15 @@ public class BookWeekService {
         return Optional.of(newWeek.toDto());
     }
 
+    private Book findBookOf(BookWeek week) {
+        Book book = this.bookRepository.findBookByWeekId(week.getId()).orElseThrow(() -> new BookWeekNotFoundException("Das Buch zur Woche konnte nicht gefunden werden"));
+        this.bookService.assertAccess(book);
+        return book;
+    }
+
     @Transactional
-    public void deleteWeek(UUID weekId) {
-        var week = this.bookWeekRepository.findById(weekId).orElseThrow(() -> new BookWeekNotFoundException("Die Woche existiert nicht!"));
+    public void deleteWeek(BookWeek week) {
+        Book weekBook = this.findBookOf(week);
 
         if (week.isLocked()) {
             throw new IllegalStateException("Die Woche ist gesperrt und kann nicht gelöscht werden!");
@@ -70,12 +75,10 @@ public class BookWeekService {
             throw new IllegalStateException("Die Woche ist bereits von einem Ausbilder unterschrieben und kann nicht gelöscht werden!");
         }
 
-        this.bookService.getBookEntityByWeekId(week.getId()).ifPresent(book -> {
-            List<BookWeek> weeks = book.getWeeks();
-            weeks.remove(week);
-            book.setWeeks(weeks);
-            this.bookService.updateBookEntity(book);
-        });
+        List<BookWeek> weeks = weekBook.getWeeks();
+        weeks.remove(week);
+        weekBook.setWeeks(weeks);
+        this.bookService.updateBookEntity(weekBook);
         this.bookWeekRepository.delete(week);
     }
 
@@ -84,10 +87,6 @@ public class BookWeekService {
     }
 
     private BookWeek createAndAttachWeek(Book book, int calendarWeek, int year) {
-        if (this.bookWeekRepository.existsByCalendarWeekAndYear(calendarWeek, year)) {
-            throw new IllegalArgumentException("calendarWeek and year already belong to a created week!");
-        }
-
         BookWeek newWeek = BookWeek.createEmptyWeek(calendarWeek, year, this.createBookDays(calendarWeek, year));
         newWeek = this.bookWeekRepository.save(newWeek);
 
@@ -133,6 +132,10 @@ public class BookWeekService {
             throw new BookWeekNotFoundException("week does not belong to the specified book");
         }
 
+        if (week.isLocked()) {
+            throw new IllegalStateException("Die Woche ist gesperrt und kann nicht bearbeitet werden!");
+        }
+
         // Update each day
         for (UpdateBookDayCommand dayDto : updateDto.days()) {
             BookDay day = week.getDays().stream().filter(d -> d.getId().equals(dayDto.id())).findFirst().orElseThrow(() -> new BookDayNotFoundException("day not found"));
@@ -145,13 +148,13 @@ public class BookWeekService {
         }
 
         // Save the updated week
-        week.setText(updateDto.text());
+        week.setText(WeekNotes.sanitize(updateDto.text()));
         return Optional.of(this.bookWeekRepository.save(week).toDto());
     }
 
     @Transactional
-    public BookWeekDto submitWeek(UUID weekId) {
-        var week = this.bookWeekRepository.findById(weekId).orElseThrow(() -> new BookWeekNotFoundException("week not found"));
+    public BookWeekDto submitWeek(BookWeek week) {
+        var book = this.findBookOf(week);
 
         if (week.getSignedFromTrainer() != null) {
             throw new IllegalStateException("week is already signed from the trainer");
@@ -164,7 +167,6 @@ public class BookWeekService {
         week.setLocked(true);
         week = this.bookWeekRepository.save(week);
 
-        var book = this.bookRepository.findBookByWeekId(week.getId()).orElseThrow(() -> new BookWeekNotFoundException("Das Buch zur Woche konnte nicht gefunden werden"));
         this.mailService.sendNewApprovalRequired(week, book.getTrainer().toDto(), book.getTrainee().toDto());
 
         return week.toDto();
@@ -172,6 +174,8 @@ public class BookWeekService {
 
     @Transactional
     public BookWeekDto acceptWeek(BookWeek week, String trainerAccessToken) {
+
+        var book = this.findBookOf(week);
 
         var user = this.authenticationService.obtainUserByToken(trainerAccessToken).orElseThrow(() -> new IllegalStateException("user token is not existing"));
 
@@ -187,14 +191,15 @@ public class BookWeekService {
 
         BookWeek bookWeek = this.bookWeekRepository.save(week);
 
-        var book = this.bookRepository.findBookByWeekId(week.getId()).orElseThrow(() -> new BookWeekNotFoundException("Das Buch zur Woche konnte nicht gefunden werden"));
         this.mailService.sendWeekApproved(bookWeek, book.getTrainer().toDto(), book.getTrainee().toDto());
 
         return bookWeek.toDto();
     }
 
-    @CacheEvict(value = {"trainee-stats", "trainer-stats", "admin-stats"}, allEntries = true)
+    @Transactional
     public BookWeekDto denyWeek(BookWeek week) {
+
+        var book = this.findBookOf(week);
 
         if (week.getSignedFromTrainer() != null) {
             throw new IllegalStateException("week is already signed from the trainer");
@@ -209,7 +214,6 @@ public class BookWeekService {
 
         BookWeek bookWeek = this.bookWeekRepository.save(week);
 
-        var book = this.bookRepository.findBookByWeekId(week.getId()).orElseThrow(() -> new BookWeekNotFoundException("Das Buch zur Woche konnte nicht gefunden werden"));
         this.mailService.sendWeekDenied(bookWeek, book.getTrainer().toDto(), book.getTrainee().toDto());
 
         return bookWeek.toDto();

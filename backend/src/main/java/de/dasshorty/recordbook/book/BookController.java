@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.Optional;
 
 @Slf4j
 @RestController
@@ -45,7 +44,8 @@ public class BookController {
     @GetMapping("/{bookId}")
     @PreAuthorize("hasAnyAuthority('ADMINISTRATOR', 'TRAINEE', 'TRAINER')")
     public ResponseEntity<BookDto> getBookById(@PathVariable("bookId") @NotNull Book book) {
-        return ResponseEntity.of(Optional.of(book.toDto()));
+        this.bookService.assertAccess(book);
+        return ResponseEntity.ok(book.toDto());
     }
 
     @PostMapping
@@ -62,11 +62,19 @@ public class BookController {
         return ResponseEntity.of(this.bookService.updateBookTrainer(book, updateTrainerDto.trainer()));
     }
 
+    @DeleteMapping("/{bookId}")
+    @PreAuthorize("hasAuthority('ADMINISTRATOR')")
+    public ResponseEntity<Void> deleteBook(@PathVariable("bookId") @NotNull Book book) {
+        this.bookService.deleteBook(book);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/{bookId}/export")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyAuthority('ADMINISTRATOR', 'TRAINEE', 'TRAINER')")
     public ResponseEntity<byte[]> exportBookAsPdf(
             @PathVariable("bookId") @NotNull Book book
     ) throws IOException {
+        this.bookService.assertAccess(book);
         ByteArrayOutputStream pdf = PdfManager.createPdf(book);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)

@@ -17,11 +17,13 @@ import {BookWeek, BookWeekId, BookWeekStatus} from '@features/book/models/book.w
 import {DateFormatService} from '@features/book/services/date.format.service';
 import {PresenceDisplay} from '@features/book/models/presence.type';
 import {WeekEditorDialogComponent} from './week-editor-dialog.component';
+import {NoteHtmlPipe} from '@shared/rich-text/note-html';
 
 @Component({
   selector: 'app-week-overview-page',
   imports: [
     CommonModule,
+    NoteHtmlPipe,
     MatCardModule,
     MatButtonModule,
     MatIconModule,
@@ -67,7 +69,12 @@ import {WeekEditorDialogComponent} from './week-editor-dialog.component';
                   </mat-expansion-panel-header>
 
                   <div class="week-details">
-                    <p><strong>Notes:</strong> {{ week.text || 'No notes' }}</p>
+                    <strong>Notes:</strong>
+                    @if (week.text) {
+                      <div class="rich-note" [innerHTML]="week.text | noteHtml"></div>
+                    } @else {
+                      <p>No notes</p>
+                    }
 
                     @if (week.days && week.days.length > 0) {
                       <div class="days-section">

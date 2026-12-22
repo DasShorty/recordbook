@@ -197,6 +197,15 @@ export const BookStore = signalStore(
         });
       },
 
+      deleteBook(bookId: BookId, response: Consumer<{ ok: boolean, message?: string }>) {
+        httpClient.delete<void>(httpConfig.baseUrl + "books/" + bookId, {
+          withCredentials: true
+        }).subscribe({
+          next: () => response({ok: true}),
+          error: err => response({ok: false, message: err?.error?.detail})
+        });
+      },
+
       exportBook(bookId: BookId) {
         return httpClient.get(httpConfig.baseUrl + "books/" + bookId + "/export", {
           withCredentials: true,

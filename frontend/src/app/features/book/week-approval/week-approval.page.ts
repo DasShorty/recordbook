@@ -10,11 +10,13 @@ import {MatDividerModule} from '@angular/material/divider';
 import {MatDialog, MatDialogModule} from '@angular/material/dialog';
 import {BookStore} from '@features/book/state/book.store';
 import {ApprovalDialogComponent} from './approval-dialog.component';
+import {NoteHtmlPipe} from '@shared/rich-text/note-html';
 
 @Component({
   selector: 'app-week-approval-page',
   imports: [
     CommonModule,
+    NoteHtmlPipe,
     MatCardModule,
     MatButtonModule,
     MatIconModule,
@@ -47,7 +49,11 @@ import {ApprovalDialogComponent} from './approval-dialog.component';
                       </mat-card-header>
 
                       <mat-card-content>
-                        <p>{{ week.text || 'No notes' }}</p>
+                        @if (week.text) {
+                          <div class="rich-note" [innerHTML]="week.text | noteHtml"></div>
+                        } @else {
+                          <p>No notes</p>
+                        }
                       </mat-card-content>
 
                       <mat-card-actions>
@@ -82,7 +88,11 @@ import {ApprovalDialogComponent} from './approval-dialog.component';
                       </mat-card-header>
 
                       <mat-card-content>
-                        <p>{{ week.text || 'No notes' }}</p>
+                        @if (week.text) {
+                          <div class="rich-note" [innerHTML]="week.text | noteHtml"></div>
+                        } @else {
+                          <p>No notes</p>
+                        }
                         @if (week.signedFromTrainer) {
                           <p class="signed-info">
                             Signed by: {{ week.signedFromTrainer.forename }} {{ week.signedFromTrainer.surname }}
@@ -105,7 +115,11 @@ import {ApprovalDialogComponent} from './approval-dialog.component';
                       </mat-card-header>
 
                       <mat-card-content>
-                        <p>{{ week.text || 'No notes' }}</p>
+                        @if (week.text) {
+                          <div class="rich-note" [innerHTML]="week.text | noteHtml"></div>
+                        } @else {
+                          <p>No notes</p>
+                        }
                       </mat-card-content>
                     </mat-card>
                   }

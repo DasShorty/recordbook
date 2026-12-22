@@ -9,6 +9,7 @@ import {MatPaginatorModule, PageEvent} from '@angular/material/paginator';
 import {MatDialogModule, MatDialog} from '@angular/material/dialog';
 import {MatTooltipModule} from '@angular/material/tooltip';
 import {BookStore} from '@features/book/state/book.store';
+import {BookId} from '@features/book/models/book.model';
 import {AssignTrainerDialogComponent} from './assign-trainer-dialog.component';
 import {CreateRecordbookDialogComponent} from './create-recordbook-dialog.component';
 
@@ -88,7 +89,7 @@ import {CreateRecordbookDialogComponent} from './create-recordbook-dialog.compon
                   <button
                     mat-icon-button
                     color="warn"
-                    (click)="deleteRecordbook($event)">
+                    (click)="deleteRecordbook($event, element.id)">
                     <mat-icon>delete</mat-icon>
                   </button>
                 </td>
@@ -174,12 +175,19 @@ export default class RecordbookManagementPage {
     });
   }
 
-  deleteRecordbook(event: Event) {
+  deleteRecordbook(event: Event, bookId: BookId) {
     event.preventDefault();
-    if (confirm('Are you sure you want to delete this recordbook?')) {
-      // TODO: Implement delete functionality
-      alert('Delete recordbook functionality coming soon');
+    if (!confirm('Are you sure you want to delete this recordbook? All its weeks will be deleted too.')) {
+      return;
     }
+
+    this.bookStore.deleteBook(bookId, result => {
+      if (result.ok) {
+        this.bookStore.loadBooks(this.bookStore.page(), this.bookStore.size(), () => {});
+      } else {
+        alert(result.message ?? 'The recordbook could not be deleted.');
+      }
+    });
   }
 
   onPageChange(event: PageEvent) {

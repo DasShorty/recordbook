@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -19,7 +20,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.JdbcUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AuthenticationEntryPointFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationFilter;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -46,6 +49,9 @@ public class SpringSecurityConfig implements WebMvcConfigurer {
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationManager authenticationManager) throws Exception {
 
         AuthenticationFilter authenticationFilter = new AuthenticationFilter(authenticationManager, jwtAuthenticationConverter());
+        // 401 (not the default 403) for missing or invalid tokens, so clients can tell them from "not allowed"
+        HttpStatusEntryPoint unauthorizedEntryPoint = new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
+        authenticationFilter.setFailureHandler(new AuthenticationEntryPointFailureHandler(unauthorizedEntryPoint));
         authenticationFilter.setSuccessHandler((request, response, authentication) -> {
             // do nothing, just continue
         });
@@ -76,8 +82,9 @@ public class SpringSecurityConfig implements WebMvcConfigurer {
                         sessionManagementConfigurer.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth ->
                         auth.requestMatchers(HttpMethod.OPTIONS).permitAll()
-                                .requestMatchers("/actuator/health","/authentication/login", "/authentication/logout", "/authentication/refresh", "/books/export").permitAll()
+                                .requestMatchers("/actuator/health","/authentication/login", "/authentication/logout", "/authentication/refresh").permitAll()
                                 .anyRequest().authenticated())
+                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(unauthorizedEntryPoint))
                 .authenticationProvider(this.jwtAuthenticationProvider)
                 .addFilter(authenticationFilter)
                 .addFilterBefore(new JwtCookieAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class)

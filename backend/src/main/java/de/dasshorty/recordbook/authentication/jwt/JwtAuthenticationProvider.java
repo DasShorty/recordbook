@@ -1,6 +1,6 @@
 package de.dasshorty.recordbook.authentication.jwt;
 
-import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -31,7 +31,7 @@ public class JwtAuthenticationProvider implements org.springframework.security.a
                         null);
 
             }
-        } catch (ExpiredJwtException e) {
+        } catch (JwtException | IllegalArgumentException e) {
             return null;
         }
 
