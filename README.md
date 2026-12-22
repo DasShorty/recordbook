@@ -25,6 +25,15 @@ spring.mail.port=1025
 
 For `docker-compose-deploy.yml` set `POSTGRES_PASSWORD`, `JWT_SECRET`, `ADMINISTRATOR_PASSWORD`, `FRONTEND_DOMAIN` and `MAIL_HOST` in the environment or an `.env` file.
 
+## Database migrations
+
+The schema is managed by Flyway (`backend/src/main/resources/db/migration`); Hibernate only validates it (`ddl-auto=validate`).
+Change the schema by adding a new `V<next>__description.sql`, never by editing an existing one.
+
+An existing production database that was created by the old `ddl-auto=update` is adopted automatically on the first start:
+Flyway records it at version 0 and runs `V1__baseline.sql`, which only creates what is missing and never touches existing rows.
+Before the first deploy with Flyway, take a backup (`pg_dump -Fc recordbook > recordbook.dump`).
+
 ## TODOs
 - [ ] Add a way to export the data as CSV
 - [ ] Add a way to import data from CSV
